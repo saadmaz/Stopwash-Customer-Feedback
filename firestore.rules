@@ -1,0 +1,186 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'info.stopwash@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidRating(r) {
+      return r is int && r >= 0 && r <= 5;
+    }
+
+    // Validation Blueprint: FeedbackSubmission
+    function isValidFeedback(data) {
+      return data.keys().hasAll([
+        'id',
+        'kioskOwnerId',
+        'outletName',
+        'sentiment',
+        'serviceQualityRating',
+        'customerServiceRating',
+        'outletQualityRating',
+        'phoneNumber',
+        'comment',
+        'clientCreatedAt',
+        'createdAt',
+        'syncedToSheets',
+        'sheetSyncedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'kioskOwnerId',
+        'outletName',
+        'sentiment',
+        'serviceQualityRating',
+        'customerServiceRating',
+        'outletQualityRating',
+        'phoneNumber',
+        'comment',
+        'clientCreatedAt',
+        'createdAt',
+        'syncedToSheets',
+        'sheetSyncedAt'
+      ]) &&
+      data.id is string && data.id.size() >= 8 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.kioskOwnerId is string && data.kioskOwnerId.size() >= 1 && data.kioskOwnerId.size() <= 128 && data.kioskOwnerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.outletName is string && data.outletName.size() >= 1 && data.outletName.size() <= 80 &&
+      data.sentiment is string && data.sentiment.size() <= 16 && data.sentiment in ['happy', 'neutral', 'sad'] &&
+      isValidRating(data.serviceQualityRating) &&
+      isValidRating(data.customerServiceRating) &&
+      isValidRating(data.outletQualityRating) &&
+      data.phoneNumber is string && data.phoneNumber.size() <= 24 && data.phoneNumber.matches('^[0-9+\\-()\\s]*$') &&
+      data.comment is string && data.comment.size() <= 500 &&
+      data.clientCreatedAt is string && data.clientCreatedAt.size() >= 10 && data.clientCreatedAt.size() <= 40 &&
+      data.createdAt is timestamp &&
+      data.syncedToSheets is bool &&
+      data.sheetSyncedAt is string && data.sheetSyncedAt.size() <= 40;
+    }
+
+    // Validation Blueprint: BackupConfig
+    function isValidBackupConfig(data) {
+      return data.keys().hasAll([
+        'ownerId',
+        'spreadsheetId',
+        'spreadsheetUrl',
+        'lastBackupDate',
+        'lastBackupAt',
+        'autoDailyBackup',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'spreadsheetId',
+        'spreadsheetUrl',
+        'lastBackupDate',
+        'lastBackupAt',
+        'autoDailyBackup',
+        'updatedAt'
+      ]) &&
+      data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 && data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.spreadsheetId is string && data.spreadsheetId.size() <= 160 &&
+      data.spreadsheetUrl is string && data.spreadsheetUrl.size() <= 300 &&
+      data.lastBackupDate is string && data.lastBackupDate.size() <= 20 &&
+      data.lastBackupAt is string && data.lastBackupAt.size() <= 40 &&
+      data.autoDailyBackup is bool &&
+      data.updatedAt is timestamp;
+    }
+
+    // Admin lookup collection (read own status only; managed out-of-band)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && adminUid == request.auth.uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // STOPWASH Customer Feedback Submissions (PII Isolated to Owner or Bootstrapped Admin)
+    match /feedback_submissions/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId) && (
+        existing().kioskOwnerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().kioskOwnerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(feedbackId) &&
+        isValidFeedback(incoming()) &&
+        incoming().id == feedbackId &&
+        incoming().kioskOwnerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(feedbackId) &&
+        isValidFeedback(incoming()) &&
+        (existing().kioskOwnerId == request.auth.uid || isAdmin()) &&
+        incoming().id == existing().id &&
+        incoming().kioskOwnerId == existing().kioskOwnerId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['syncedToSheets', 'sheetSyncedAt'])
+        );
+      allow delete: if isSignedIn() && isValidId(feedbackId) && (
+        existing().kioskOwnerId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // STOPWASH Daily Google Drive / Sheets Backup Config
+    match /backup_configs/{ownerId} {
+      allow get: if isSignedIn() && isValidId(ownerId) && (
+        ownerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isSignedIn() &&
+        isValidId(ownerId) &&
+        isValidBackupConfig(incoming()) &&
+        ownerId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isValidId(ownerId) &&
+        isValidBackupConfig(incoming()) &&
+        (ownerId == request.auth.uid || isAdmin()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'spreadsheetId',
+            'spreadsheetUrl',
+            'lastBackupDate',
+            'lastBackupAt',
+            'autoDailyBackup',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isSignedIn() && isValidId(ownerId) && (
+        ownerId == request.auth.uid || isAdmin()
+      );
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "STOPWASH Customer Feedback",
+  "description": "Touchscreen customer feedback kiosk and daily Google Sheets & Drive backup dashboard for STOPWASH outlets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
