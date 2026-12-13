@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "FeedbackSubmission": {
+      "title": "FeedbackSubmission",
+      "description": "A customer feedback response collected from a STOPWASH outlet tablet kiosk.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Client-generated UUID identifier for idempotent offline sync.",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kioskOwnerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the outlet operator managing the kiosk.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "outletName": {
+          "type": "string",
+          "description": "Name of the STOPWASH outlet where feedback was recorded.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "sentiment": {
+          "type": "string",
+          "description": "Primary customer satisfaction sentiment.",
+          "enum": ["happy", "neutral", "sad"]
+        },
+        "serviceQualityRating": {
+          "type": "integer",
+          "description": "Optional 1-5 star rating for Service Quality (0 if skipped)."
+        },
+        "customerServiceRating": {
+          "type": "integer",
+          "description": "Optional 1-5 star rating for Customer Service (0 if skipped)."
+        },
+        "outletQualityRating": {
+          "type": "integer",
+          "description": "Optional 1-5 star rating for Outlet Quality (0 if skipped)."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional customer phone number for follow-up.",
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-()\\s]*$"
+        },
+        "comment": {
+          "type": "string",
+          "description": "Optional brief customer remark.",
+          "maxLength": 500
+        },
+        "clientCreatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp when customer tapped Submit on the tablet (supports offline capture).",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp enforced via request.time on Firestore write."
+        },
+        "syncedToSheets": {
+          "type": "boolean",
+          "description": "Whether this record has been backed up to Google Sheets on Drive."
+        },
+        "sheetSyncedAt": {
+          "type": "string",
+          "description": "ISO timestamp of Google Sheets backup sync.",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "id",
+        "kioskOwnerId",
+        "outletName",
+        "sentiment",
+        "serviceQualityRating",
+        "customerServiceRating",
+        "outletQualityRating",
+        "phoneNumber",
+        "comment",
+        "clientCreatedAt",
+        "createdAt",
+        "syncedToSheets",
+        "sheetSyncedAt"
+      ]
+    },
+    "BackupConfig": {
+      "title": "BackupConfig",
+      "description": "Google Drive & Sheets daily backup configuration for an outlet operator.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the operator.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "spreadsheetId": {
+          "type": "string",
+          "description": "Google Sheets file ID in Google Drive.",
+          "maxLength": 160
+        },
+        "spreadsheetUrl": {
+          "type": "string",
+          "description": "URL to open the Google Sheet in Drive.",
+          "maxLength": 300
+        },
+        "lastBackupDate": {
+          "type": "string",
+          "description": "Calendar date YYYY-MM-DD of the most recent daily backup.",
+          "maxLength": 20
+        },
+        "lastBackupAt": {
+          "type": "string",
+          "description": "ISO timestamp of last backup sync.",
+          "maxLength": 40
+        },
+        "autoDailyBackup": {
+          "type": "boolean",
+          "description": "Whether automatic daily Google Sheets sync is enabled."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp enforced via request.time on write."
+        }
+      },
+      "required": [
+        "ownerId",
+        "spreadsheetId",
+        "spreadsheetUrl",
+        "lastBackupDate",
+        "lastBackupAt",
+        "autoDailyBackup",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/feedback_submissions/{feedbackId}": {
+      "schema": {
+        "$ref": "#/entities/FeedbackSubmission"
+      },
+      "description": "Customer feedback records submitted at STOPWASH tablet kiosks, isolated per authenticated operator/admin."
+    },
+    "/backup_configs/{ownerId}": {
+      "schema": {
+        "$ref": "#/entities/BackupConfig"
+      },
+      "description": "Daily Google Sheets & Drive backup settings per operator."
+    }
+  }
+}
